@@ -2,7 +2,7 @@
 // @name         Hydro 比赛成绩导出
 // @name:en      Hydro Contest Scoreboard Exporter
 // @namespace    https://github.com/GX6zm/hydro-contest-score-exporter
-// @version      1.0.1
+// @version      1.1.0
 // @description  在任意基于 Hydro 的 OJ 上勾选比赛，批量导出成绩表（TXT / CSV / JSON）
 // @description:en  Export contest scoreboards from any Hydro-based online judge as TXT, CSV or JSON.
 // @author       GX6zm
@@ -658,101 +658,182 @@
         right: 18px;
         bottom: 64px;
         z-index: 2147483000;
-        width: 330px;
+        width: 340px;
         box-sizing: border-box;
-        padding: 13px 14px;
-        border: 1px solid rgba(255, 255, 255, .13);
-        border-radius: 14px;
-        background: rgba(27, 31, 38, .97);
-        box-shadow: 0 14px 44px rgba(0, 0, 0, .48);
-        color: #e8eaed;
-        font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
-        backdrop-filter: blur(14px);
+        border: 1px solid rgba(255, 255, 255, .08);
+        border-radius: 16px;
+        background: rgba(20, 20, 22, .94);
+        box-shadow: 0 24px 64px -12px rgba(0, 0, 0, .72), inset 0 1px 0 rgba(255, 255, 255, .08);
+        color: #f4f4f5;
+        font: 12.5px/1.5 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+        backdrop-filter: blur(22px) saturate(160%);
+        -webkit-backdrop-filter: blur(22px) saturate(160%);
+        overflow: hidden;
+        transition: width 180ms cubic-bezier(.22, 1, .36, 1);
+      }
+      #${PANEL_ID} *, #${PANEL_ID} *::before, #${PANEL_ID} *::after {
+        box-sizing: border-box;
+      }
+      #${PANEL_ID}.is-collapsed {
+        width: auto;
+      }
+      #${PANEL_ID}.is-collapsed .hse-head {
+        border-bottom-color: transparent;
+      }
+      #${PANEL_ID}.is-collapsed [data-hse-body],
+      #${PANEL_ID}.is-collapsed .hse-progress {
+        display: none !important;
       }
       #${PANEL_ID} .hse-head {
         display: flex;
         align-items: center;
         justify-content: space-between;
+        gap: 10px;
+        padding: 11px 12px 10px 14px;
+        border-bottom: 1px solid rgba(255, 255, 255, .06);
+      }
+      #${PANEL_ID} .hse-brand {
+        display: inline-flex;
+        align-items: center;
         gap: 8px;
-        margin-bottom: 5px;
+        min-width: 0;
+      }
+      #${PANEL_ID} .hse-mark {
+        width: 22px;
+        height: 22px;
+        flex: none;
+        border-radius: 7px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(255, 255, 255, .07);
+        border: 1px solid rgba(255, 255, 255, .1);
+        color: #e4e4e7;
       }
       #${PANEL_ID} .hse-head-title {
-        font-size: 14px;
-        font-weight: 650;
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        white-space: nowrap;
+        color: #f4f4f5;
+      }
+      #${PANEL_ID} .hse-head-right {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex: none;
       }
       #${PANEL_ID} .hse-badge {
         min-width: 22px;
-        height: 22px;
+        height: 21px;
         padding: 0 7px;
-        box-sizing: border-box;
         border-radius: 999px;
-        background: #3b82f6;
-        color: #fff;
-        font-size: 12px;
-        font-weight: 700;
-        line-height: 22px;
+        background: rgba(59, 130, 246, .16);
+        border: 1px solid rgba(96, 165, 250, .28);
+        color: #93c5fd;
+        font-family: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+        font-size: 11px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        line-height: 19px;
         text-align: center;
       }
+      #${PANEL_ID} button.hse-toggle {
+        width: 24px;
+        min-height: 24px;
+        height: 24px;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid transparent;
+        border-radius: 7px;
+        background: transparent;
+        color: #71717a;
+      }
+      #${PANEL_ID} button.hse-toggle:hover:not(:disabled) {
+        background: rgba(255, 255, 255, .08);
+        border-color: rgba(255, 255, 255, .08);
+        color: #f4f4f5;
+      }
+      #${PANEL_ID} [data-hse-body] {
+        padding: 12px 13px 13px;
+      }
       #${PANEL_ID} .hse-current {
-        margin: 4px 0 9px;
-        color: #dbeafe;
+        margin: 0 0 9px;
+        padding: 8px 10px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, .035);
+        border: 1px solid rgba(255, 255, 255, .06);
+        color: #f4f4f5;
         font-size: 12px;
+        font-weight: 500;
         line-height: 1.45;
         word-break: break-word;
       }
       #${PANEL_ID} .hse-hint {
-        margin-bottom: 9px;
-        color: #9aa4b2;
-        font-size: 12px;
+        margin-bottom: 10px;
+        color: #71717a;
+        font-size: 11.5px;
+        line-height: 1.5;
       }
       #${PANEL_ID} .hse-grid {
         display: grid;
         grid-template-columns: 1fr 1fr;
-        gap: 7px;
-        margin-bottom: 7px;
+        gap: 6px;
+        margin-bottom: 6px;
       }
       #${PANEL_ID} .hse-grid .hse-wide {
         grid-column: 1 / -1;
       }
       #${PANEL_ID} .hse-formats {
         display: grid;
-        grid-template-columns: 1.4fr 1fr 1fr;
-        gap: 7px;
-        margin-top: 7px;
+        grid-template-columns: 1.35fr 1fr 1fr;
+        gap: 6px;
+        margin-top: 8px;
       }
       #${PANEL_ID} button {
         min-height: 31px;
-        padding: 6px 9px;
-        border: 1px solid rgba(255, 255, 255, .14);
-        border-radius: 8px;
-        background: rgba(255, 255, 255, .06);
-        color: #e8eaed;
+        padding: 6px 10px;
+        border: 1px solid rgba(255, 255, 255, .08);
+        border-radius: 9px;
+        background: rgba(255, 255, 255, .055);
+        color: #e4e4e7;
         font: inherit;
         font-size: 12px;
+        font-weight: 500;
         cursor: pointer;
-        transition: background .15s ease, border-color .15s ease, opacity .15s ease;
+        transition: background 140ms cubic-bezier(.22, 1, .36, 1), border-color 140ms ease, color 140ms ease, opacity 140ms ease, transform 100ms ease;
       }
       #${PANEL_ID} button:hover:not(:disabled) {
-        background: rgba(255, 255, 255, .13);
-        border-color: rgba(255, 255, 255, .25);
+        background: rgba(255, 255, 255, .11);
+        border-color: rgba(255, 255, 255, .16);
+        color: #ffffff;
+      }
+      #${PANEL_ID} button:active:not(:disabled) {
+        transform: scale(0.97);
+      }
+      #${PANEL_ID} button:focus-visible {
+        outline: 2px solid #60a5fa;
+        outline-offset: 1px;
       }
       #${PANEL_ID} button:disabled {
-        opacity: .42;
+        opacity: .38;
         cursor: not-allowed;
       }
       #${PANEL_ID} button.hse-primary {
-        border-color: #3b82f6;
-        background: #3b82f6;
-        color: #fff;
-        font-weight: 650;
+        border-color: transparent;
+        background: #f4f4f5;
+        color: #09090b;
+        font-weight: 600;
       }
       #${PANEL_ID} button.hse-primary:hover:not(:disabled) {
-        background: #2f75e6;
-        border-color: #2f75e6;
+        background: #ffffff;
+        color: #09090b;
       }
       #${PANEL_ID} .hse-progress {
         display: none;
-        margin-top: 10px;
+        padding: 0 13px 13px;
       }
       #${PANEL_ID} .hse-progress.is-on {
         display: block;
@@ -760,26 +841,28 @@
       #${PANEL_ID} .hse-bar {
         height: 4px;
         overflow: hidden;
-        border-radius: 2px;
-        background: rgba(255, 255, 255, .1);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, .08);
       }
       #${PANEL_ID} .hse-bar > i {
         display: block;
         width: 0;
         height: 100%;
-        border-radius: 2px;
-        background: #3b82f6;
-        transition: width .2s ease;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #3b82f6, #93c5fd);
+        transition: width 220ms cubic-bezier(.22, 1, .36, 1);
       }
       #${PANEL_ID} .hse-status {
-        margin-top: 6px;
-        color: #9aa4b2;
+        margin-top: 7px;
+        color: #a1a1aa;
+        font-family: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
         font-size: 11px;
         line-height: 1.45;
+        font-variant-numeric: tabular-nums;
         word-break: break-word;
       }
       #${PANEL_ID} .hse-status.is-error {
-        color: #fca5a5;
+        color: #f87171;
       }
       .contest__item .hse-title {
         display: flex;
@@ -795,34 +878,36 @@
         flex: 0 0 auto;
         align-items: center;
         gap: 6px;
-        padding: 3px 9px;
-        border: 1px solid rgba(148, 163, 184, .3);
+        padding: 3px 10px 3px 6px;
+        border: 1px solid rgba(113, 113, 122, .32);
         border-radius: 999px;
-        background: rgba(148, 163, 184, .07);
-        color: #9aa4b2;
+        background: rgba(24, 24, 27, .06);
+        color: #71717a;
         font-size: 12px;
+        font-weight: 500;
         line-height: 18px;
         cursor: pointer;
         user-select: none;
-        transition: background .15s ease, border-color .15s ease, color .15s ease;
+        transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
       }
       .contest__item .hse-pick:hover {
-        border-color: rgba(59, 130, 246, .7);
-        background: rgba(59, 130, 246, .14);
-        color: #dbeafe;
+        border-color: rgba(59, 130, 246, .55);
+        background: rgba(59, 130, 246, .1);
+        color: #3b82f6;
       }
       .contest__item .hse-pick input {
         position: relative;
-        width: 15px;
-        height: 15px;
+        width: 14px;
+        height: 14px;
         margin: 0;
-        border: 1px solid #6b7280;
+        border: 1.5px solid rgba(113, 113, 122, .6);
         border-radius: 4px;
         outline: none;
         background: transparent;
         cursor: pointer;
         appearance: none;
         -webkit-appearance: none;
+        transition: background 140ms ease, border-color 140ms ease;
       }
       .contest__item .hse-pick input:checked {
         border-color: #3b82f6;
@@ -831,27 +916,32 @@
       .contest__item .hse-pick input:checked::after {
         content: "";
         position: absolute;
-        left: 4px;
-        top: 1px;
+        left: 3.5px;
+        top: 0.5px;
         width: 4px;
-        height: 8px;
+        height: 7.5px;
         border: solid #fff;
-        border-width: 0 2px 2px 0;
+        border-width: 0 1.8px 1.8px 0;
         transform: rotate(45deg);
       }
       .contest__item.hse-picked {
-        background: rgba(59, 130, 246, .08);
-        box-shadow: inset 3px 0 0 #3b82f6;
+        background: rgba(59, 130, 246, .06);
+        box-shadow: inset 2px 0 0 #3b82f6;
       }
       .hse-pick--inline {
         display: inline-flex;
         align-items: center;
         gap: 6px;
         margin-right: 8px;
-        color: #9aa4b2;
+        color: #71717a;
         font-size: 12px;
         cursor: pointer;
         user-select: none;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #${PANEL_ID}, #${PANEL_ID} button, #${PANEL_ID} .hse-bar > i {
+          transition: none !important;
+        }
       }
       @media (max-width: 720px) {
         #${PANEL_ID} {
@@ -871,8 +961,20 @@
       panel.id = PANEL_ID;
       panel.innerHTML = `
         <div class="hse-head">
-          <span class="hse-head-title">Hydro 成绩导出</span>
-          <span class="hse-badge" data-hse-count>0</span>
+          <span class="hse-brand">
+            <span class="hse-mark" aria-hidden="true">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/>
+              </svg>
+            </span>
+            <span class="hse-head-title">Hydro 成绩导出</span>
+          </span>
+          <span class="hse-head-right">
+            <span class="hse-badge" data-hse-count>0</span>
+            <button type="button" class="hse-toggle" data-hse-toggle="1" title="收起 / 展开面板" aria-label="收起或展开面板" aria-expanded="true">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+          </span>
         </div>
         <div data-hse-body></div>
         <div class="hse-progress" data-hse-progress>
@@ -893,7 +995,7 @@
     if (state.mode === 'list') {
       badge.textContent = String(state.selected.size);
       body.innerHTML = `
-        <div class="hse-hint">勾选比赛，支持跨页；也可扫描全部列表页。</div>
+        <div class="hse-hint">勾选比赛（支持跨页），或一键扫描全部列表页。</div>
         <div class="hse-grid">
           <button type="button" data-hse-action="all-page">全选本页</button>
           <button type="button" data-hse-action="all-pages">全选所有页</button>
@@ -910,7 +1012,7 @@
       badge.textContent = '当前';
       body.innerHTML = `
         <div class="hse-current" data-hse-current-title></div>
-        <div class="hse-hint">导出当前页面的成绩表；详情页会自动抓取成绩表。</div>
+        <div class="hse-hint">导出当前比赛成绩表；详情页会自动抓取。</div>
         <div class="hse-formats">
           <button type="button" class="hse-primary" data-hse-format="txt">导出 TXT</button>
           <button type="button" data-hse-format="csv">CSV</button>
@@ -930,7 +1032,8 @@
     const allPageButton = panel.querySelector('[data-hse-action="all-page"]');
     if (allPageButton) allPageButton.textContent = allPageSelected ? '取消本页' : '全选本页';
     panel.querySelectorAll('button').forEach((button) => {
-      if (button.dataset.hseFormat) button.disabled = state.busy || state.selected.size === 0;
+      if (button.dataset.hseToggle) button.disabled = false;
+      else if (button.dataset.hseFormat) button.disabled = state.busy || state.selected.size === 0;
       else if (button.dataset.hseAction === 'clear') button.disabled = state.busy || state.selected.size === 0;
       else button.disabled = state.busy;
     });
@@ -951,6 +1054,7 @@
     const panel = ensurePanel();
     panel.classList.toggle('is-busy', busy);
     panel.querySelectorAll('button').forEach((button) => {
+      if (button.dataset.hseToggle) return;
       button.disabled = busy;
     });
     if (!busy) updatePanel();
@@ -1162,6 +1266,17 @@
   }
 
   function handlePanelClick(event) {
+    const toggleButton = event.target.closest('button[data-hse-toggle]');
+    if (toggleButton) {
+      const panel = ensurePanel();
+      const collapsed = panel.classList.toggle('is-collapsed');
+      toggleButton.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      toggleButton.title = collapsed ? '展开面板' : '收起面板';
+      toggleButton.innerHTML = collapsed
+        ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>'
+        : '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+      return;
+    }
     const formatButton = event.target.closest('button[data-hse-format]');
     if (formatButton) {
       const format = formatButton.dataset.hseFormat;
