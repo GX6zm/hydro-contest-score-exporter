@@ -2,7 +2,7 @@
 // @name         Hydro 比赛成绩导出
 // @name:en      Hydro Contest Scoreboard Exporter
 // @namespace    https://github.com/GX6zm/hydro-contest-score-exporter
-// @version      1.1.0
+// @version      1.2.0
 // @description  在任意基于 Hydro 的 OJ 上勾选比赛，批量导出成绩表（TXT / CSV / JSON）
 // @description:en  Export contest scoreboards from any Hydro-based online judge as TXT, CSV or JSON.
 // @author       GX6zm
@@ -20,10 +20,11 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.0.1';
+  const VERSION = '1.2.0';
   const PANEL_ID = 'hydro-score-exporter-panel';
   const STYLE_ID = 'hydro-score-exporter-style';
   const STORAGE_PREFIX = 'hydro-score-exporter:';
+  const COLLAPSED_KEY = `${STORAGE_PREFIX}collapsed`;
   const CONCURRENCY = 2;
   const REQUEST_GAP = 120;
   const MAX_PAGES = 100;
@@ -37,6 +38,9 @@
     lastHref: location.href,
   };
   let retryTimer = 0;
+  let routeTimer = 0;
+  let runToken = 0;
+  let activeController = null;
 
   /* ------------------------------------------------------------------ */
   /* 基础工具                                                           */
@@ -115,7 +119,11 @@
   }
 
   function csvEscape(value) {
-    const text = String(value == null ? '' : value);
+    let text = String(value == null ? '' : value);
+    // 防止 Excel 把以 =/@ 或非数字 +/- 开头的用户名/标题当成公式执行
+    if (/^[=@]/.test(text) || (/^[+-]/.test(text) && !/^[+-]?\d+(?:\.\d+)?$/.test(text))) {
+      text = `'${text}`;
+    }
     if (/[",\r\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
     return text;
   }
@@ -294,35 +302,67 @@
     return Math.min(Math.max(last, 1), MAX_PAGES);
   }
 
-  async function fetchText(url) {
-    const response = await fetch(url, {
-      credentials: 'same-origin',
-      cache: 'no-store',
-      headers: { Accept: 'text/html,application/xhtml+xml' },
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return response.text();
+  async function fetchText(url, { retries = 2, timeout = 20000, signal } = {}) {
+    let lastError = null;
+    for (let attempt = 0; attempt <= retries; attempt += 1) {
+      if (signal && signal.aborted) throw new Error('操作已取消');
+      const controller = typeof AbortController === 'function' ? new AbortController() : null;
+      let timer = 0;
+      const onParentAbort = () => { if (controller) controller.abort(); };
+      if (controller && signal) signal.addEventListener('abort', onParentAbort, { once: true });
+      if (controller && timeout > 0) timer = window.setTimeout(() => controller.abort(), timeout);
+      try {
+        const response = await fetch(url, {
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: { Accept: 'text/html,application/xhtml+xml' },
+          signal: controller ? controller.signal : undefined,
+        });
+        if (response.ok) return await response.text();
+        if (response.status === 429 || response.status === 502 || response.status === 503 || response.status === 504) {
+          lastError = new Error(`HTTP ${response.status}`);
+          if (attempt < retries) {
+            await sleep(600 * (attempt + 1));
+            continue;
+          }
+        }
+        throw new Error(`HTTP ${response.status}`);
+      } catch (error) {
+        if (signal && signal.aborted) throw new Error('操作已取消');
+        lastError = error && error.name === 'AbortError' ? new Error('请求超时') : error;
+        if (attempt < retries) {
+          await sleep(500 * (attempt + 1));
+          continue;
+        }
+      } finally {
+        if (timer) clearTimeout(timer);
+        if (controller && signal) signal.removeEventListener('abort', onParentAbort);
+      }
+    }
+    throw lastError || new Error('请求失败');
   }
 
-  async function collectAllContests() {
+  async function collectAllContests(token, signal) {
     const info = state.info;
     const firstUrl = new URL(location.href);
     firstUrl.searchParams.delete('page');
     firstUrl.hash = '';
 
-    const firstHtml = await fetchText(firstUrl.href);
+    const firstHtml = await fetchText(firstUrl.href, { signal });
     const firstDoc = new DOMParser().parseFromString(firstHtml, 'text/html');
-    const lastPage = getLastPage(firstDoc);
+    let lastPage = getLastPage(firstDoc);
     const all = new Map();
 
     for (let page = 1; page <= lastPage; page += 1) {
+      if (token !== runToken || (signal && signal.aborted)) throw new Error('操作已取消');
       setStatus(`正在扫描列表页 ${page}/${lastPage}…`, Math.round((page / lastPage) * 100));
       let doc = firstDoc;
       if (page > 1) {
         const url = new URL(firstUrl.href);
         url.searchParams.set('page', String(page));
-        const html = await fetchText(url.href);
+        const html = await fetchText(url.href, { signal });
         doc = new DOMParser().parseFromString(html, 'text/html');
+        lastPage = Math.min(MAX_PAGES, Math.max(lastPage, getLastPage(doc)));
       }
       const items = collectPageItems(doc, info);
       for (const [key, meta] of items) all.set(key, meta);
@@ -336,10 +376,9 @@
   /* ------------------------------------------------------------------ */
 
   function headerText(th, index) {
-    const parts = String(th.innerHTML || '')
-      .split(/<br\s*\/?>/i)
-      .map((part) => clean(part.replace(/<[^>]*>/g, ' ')));
-    return clean(parts.join(' ')) || `列${index + 1}`;
+    const clone = th.cloneNode(true);
+    clone.querySelectorAll('br').forEach((br) => br.replaceWith(' '));
+    return clean(clone.textContent) || `列${index + 1}`;
   }
 
   function getCellText(cell) {
@@ -435,8 +474,8 @@
     return { columns, rows: normalized };
   }
 
-  async function fetchScoreboard(meta) {
-    const html = await fetchText(scoreboardUrl(meta.href));
+  async function fetchScoreboard(meta, signal) {
+    const html = await fetchText(scoreboardUrl(meta.href), { signal });
     const doc = new DOMParser().parseFromString(html, 'text/html');
     if (!doc.querySelector('table.data-table') && doc.documentElement.dataset.page === 'user_login') {
       throw new Error('登录状态已失效，请重新登录');
@@ -954,6 +993,35 @@
     (document.head || document.documentElement).appendChild(style);
   }
 
+  const ICON_MINUS = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+  const ICON_PLUS = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+
+  function loadCollapsed() {
+    try {
+      return sessionStorage.getItem(COLLAPSED_KEY) === '1';
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function saveCollapsed(collapsed) {
+    try {
+      sessionStorage.setItem(COLLAPSED_KEY, collapsed ? '1' : '0');
+    } catch (error) {
+      /* ignore */
+    }
+  }
+
+  function applyCollapsedState(panel, collapsed) {
+    panel.classList.toggle('is-collapsed', collapsed);
+    const toggleButton = panel.querySelector('button[data-hse-toggle]');
+    if (toggleButton) {
+      toggleButton.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      toggleButton.title = collapsed ? '展开面板' : '收起面板';
+      toggleButton.innerHTML = collapsed ? ICON_PLUS : ICON_MINUS;
+    }
+  }
+
   function ensurePanel() {
     let panel = document.getElementById(PANEL_ID);
     if (!panel) {
@@ -972,7 +1040,7 @@
           <span class="hse-head-right">
             <span class="hse-badge" data-hse-count>0</span>
             <button type="button" class="hse-toggle" data-hse-toggle="1" title="收起 / 展开面板" aria-label="收起或展开面板" aria-expanded="true">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              ${ICON_MINUS}
             </button>
           </span>
         </div>
@@ -982,6 +1050,7 @@
           <div class="hse-status" data-hse-status></div>
         </div>
       `;
+      applyCollapsedState(panel, loadCollapsed());
       document.body.appendChild(panel);
     }
     panel.onclick = handlePanelClick;
@@ -1166,19 +1235,43 @@
     updatePanel();
   }
 
+  function cancelActiveTask() {
+    runToken += 1;
+    if (activeController) {
+      try { activeController.abort(); } catch (error) { /* ignore */ }
+      activeController = null;
+    }
+    state.busy = false;
+  }
+
+  function startActiveTask() {
+    runToken += 1;
+    if (activeController) {
+      try { activeController.abort(); } catch (error) { /* ignore */ }
+    }
+    activeController = typeof AbortController === 'function' ? new AbortController() : null;
+    return { token: runToken, signal: activeController ? activeController.signal : undefined };
+  }
+
   async function selectAllPages() {
     if (state.busy) return;
+    const { token, signal } = startActiveTask();
     setBusy(true);
     try {
-      const all = await collectAllContests();
+      const all = await collectAllContests(token, signal);
+      if (token !== runToken) return;
       for (const meta of all) state.selected.set(meta.key, meta);
       saveSelection();
       scanPage();
       setStatus(`已选择 ${all.length} 场；当前共 ${state.selected.size} 场。`, 100);
     } catch (error) {
+      if (token !== runToken) return;
       setStatus(`扫描失败：${error.message || error}`, 0, true);
     } finally {
-      setBusy(false);
+      if (token === runToken) {
+        activeController = null;
+        setBusy(false);
+      }
     }
   }
 
@@ -1194,6 +1287,7 @@
       return;
     }
 
+    const { token, signal } = startActiveTask();
     setBusy(true);
     setStatus(`准备获取 ${items.length} 场成绩表…`, 2);
     const results = new Array(items.length);
@@ -1203,17 +1297,21 @@
 
     const worker = async () => {
       while (true) {
+        if (token !== runToken || (signal && signal.aborted)) return;
         const index = next++;
         if (index >= items.length) return;
         const meta = items[index];
         setStatus(`正在获取 ${index + 1}/${items.length}：${meta.title}`, Math.round((done / items.length) * 100));
         try {
-          results[index] = { meta, ...(await fetchScoreboard(meta)) };
+          results[index] = { meta, ...(await fetchScoreboard(meta, signal)) };
         } catch (error) {
+          if (token !== runToken || (signal && signal.aborted)) return;
           errors.push({ meta, error: error.message || String(error) });
         } finally {
-          done += 1;
-          setStatus(`已完成 ${done}/${items.length}`, Math.round((done / items.length) * 100));
+          if (token === runToken) {
+            done += 1;
+            setStatus(`已完成 ${done}/${items.length}`, Math.round((done / items.length) * 100));
+          }
         }
         await sleep(REQUEST_GAP);
       }
@@ -1224,6 +1322,7 @@
         { length: Math.min(CONCURRENCY, items.length) },
         () => worker(),
       ));
+      if (token !== runToken) return;
       const success = results.filter(Boolean);
       if (!success.length) {
         setStatus(`导出失败：${errors[0] ? errors[0].error : '没有获取到成绩表'}`, 0, true);
@@ -1238,14 +1337,19 @@
         errors.length > 0,
       );
     } catch (error) {
+      if (token !== runToken) return;
       setStatus(`导出出错：${error.message || error}`, 0, true);
     } finally {
-      setBusy(false);
+      if (token === runToken) {
+        activeController = null;
+        setBusy(false);
+      }
     }
   }
 
   async function exportCurrent(format) {
     if (state.busy) return;
+    const { token, signal } = startActiveTask();
     setBusy(true);
     const meta = currentMeta();
     setStatus('正在读取当前成绩表…', 15);
@@ -1254,14 +1358,19 @@
       if (state.info.isScoreboard) {
         parsed = parseScoreboard(document);
       } else {
-        parsed = await fetchScoreboard(meta);
+        parsed = await fetchScoreboard(meta, signal);
       }
+      if (token !== runToken) return;
       downloadOutput([{ meta, ...parsed }], [], format);
       setStatus(`已导出：${meta.title}`, 100);
     } catch (error) {
+      if (token !== runToken) return;
       setStatus(`导出失败：${error.message || error}`, 0, true);
     } finally {
-      setBusy(false);
+      if (token === runToken) {
+        activeController = null;
+        setBusy(false);
+      }
     }
   }
 
@@ -1269,12 +1378,9 @@
     const toggleButton = event.target.closest('button[data-hse-toggle]');
     if (toggleButton) {
       const panel = ensurePanel();
-      const collapsed = panel.classList.toggle('is-collapsed');
-      toggleButton.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-      toggleButton.title = collapsed ? '展开面板' : '收起面板';
-      toggleButton.innerHTML = collapsed
-        ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>'
-        : '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+      const collapsed = !panel.classList.contains('is-collapsed');
+      applyCollapsedState(panel, collapsed);
+      saveCollapsed(collapsed);
       return;
     }
     const formatButton = event.target.closest('button[data-hse-format]');
@@ -1305,11 +1411,24 @@
   }
 
   function init() {
-    if (!isHydroPage()) return;
-    const info = getPageInfo();
-    if (!info.isList && !info.isCurrent) return;
-
     clearTimeout(retryTimer);
+    if (!isHydroPage()) {
+      cancelActiveTask();
+      resetUI();
+      state.info = null;
+      state.mode = null;
+      return;
+    }
+    const info = getPageInfo();
+    if (!info.isList && !info.isCurrent) {
+      cancelActiveTask();
+      resetUI();
+      state.info = null;
+      state.mode = null;
+      return;
+    }
+
+    cancelActiveTask();
     resetUI();
     injectStyle();
 
@@ -1336,15 +1455,33 @@
     }
   }
 
+  function scheduleRouteInit(delay) {
+    if (location.href === state.lastHref) return;
+    state.lastHref = location.href;
+    clearTimeout(routeTimer);
+    routeTimer = window.setTimeout(init, delay);
+  }
+
+  function installSpaHooks() {
+    const wrap = (method) => {
+      const orig = history[method];
+      if (typeof orig !== 'function') return;
+      history[method] = function wrappedHistoryMethod(...args) {
+        const result = orig.apply(this, args);
+        scheduleRouteInit(160);
+        return result;
+      };
+    };
+    wrap('pushState');
+    wrap('replaceState');
+    window.addEventListener('popstate', () => scheduleRouteInit(120));
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) init();
+    });
+  }
+
+  // 非 Hydro 页面直接退出，不挂载任何全局定时器或历史钩子
+  if (!isHydroPage()) return;
   init();
-  window.addEventListener('pageshow', (event) => {
-    if (event.persisted) init();
-  });
-  window.addEventListener('popstate', () => window.setTimeout(init, 120));
-  window.setInterval(() => {
-    if (location.href !== state.lastHref) {
-      state.lastHref = location.href;
-      window.setTimeout(init, 250);
-    }
-  }, 1200);
+  installSpaHooks();
 })();
